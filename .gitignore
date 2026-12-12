@@ -1,0 +1,17 @@
+# Secrets and local settings: never upload these
+.env
+.env.*
+!.env.example
+
+# Installed packages (anyone can recreate them with: npm install)
+node_modules/
+
+# Your database (customer data and hashed API keys) stays on your server
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Misc
+.DS_Store
+npm-debug.log*
