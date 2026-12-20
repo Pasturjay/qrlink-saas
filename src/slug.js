@@ -14,7 +14,7 @@ const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const RESERVED = new Set([
   'api', 'admin', 'q', 'embed', 'embed.js', 'health', 'static', 'assets', 'app', 'index', 'index.html',
   'favicon.ico', 'robots.txt', 'sitemap.xml', 'login', 'logout', 'signup', 'dashboard', 'docs', 'help',
-  'support', 'privacy', 'terms', 'null', 'undefined', 'www', 'root', 'test',
+  'support', 'privacy', 'terms', 'null', 'undefined', 'www', 'root', 'test', 'register', 'reset', 'pricing', 'account', 'app-api', 'webhooks',
 ]);
 
 // Stops randomly generated links (and custom names) from spelling something awful on a printed shop sign.

@@ -31,8 +31,17 @@ function loadConfig(overrides = {}) {
     },
     brand: e.BRAND_NAME || 'QRLink',
 
+    // Bachs payments. Sandbox keys (sk_sandbox_...) are sent to the sandbox automatically.
+    bachs: {
+      secretKey: e.BACHS_SECRET_KEY || '',
+      webhookSecret: e.BACHS_WEBHOOK_SECRET || '',
+      baseUrl: e.BACHS_BASE_URL || (String(e.BACHS_SECRET_KEY || '').startsWith('sk_sandbox_') ? 'https://sandbox-api.bachs.io' : 'https://api.bachs.io'),
+    },
+    // Secret used to fingerprint visitors for unique-scan estimates.
+    visitorSalt: e.VISITOR_SALT || e.DB_PASSWORD || 'local-only',
+
     // false = anyone can use the UI (rate limited, small quota). true = API key required.
-    requireApiKey: bool(e.REQUIRE_API_KEY, false),
+    requireApiKey: bool(e.REQUIRE_API_KEY, onVercel), // on the live site, strangers cannot create links
     adminToken: e.ADMIN_TOKEN || '',
     publicMonthlyLimit: num(e.PUBLIC_MONTHLY_LIMIT, 1000),
     trustProxy: e.TRUST_PROXY || (onVercel ? '1' : ''),
@@ -40,11 +49,8 @@ function loadConfig(overrides = {}) {
     // instance keeps its own counters, so treat these as a safety net rather than an exact quota.
     rateGeneralPerMin: num(e.RATE_GENERAL_PER_MIN, 240),
     rateCreatePerMin: num(e.RATE_CREATE_PER_MIN, 40),
+    rateAuthPerMin: num(e.RATE_AUTH_PER_MIN, 20), // sign-in and sign-up attempts per minute per address
     rateAiPerMin: num(e.RATE_AI_PER_MIN, 15),
-
-    // Bachs payments
-    bachsKey: e.BACHS_API_KEY || '',
-    bachsSecret: e.BACHS_WEBHOOK_SECRET || '',
 
     // AI assistant (optional - everything works without it)
     anthropicKey: e.ANTHROPIC_API_KEY || '',

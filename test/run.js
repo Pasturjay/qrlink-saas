@@ -510,7 +510,7 @@ const decodeImg = async (res) => qr.decodePng(res.data);
 
   await test('on Vercel with no database set, explains the fix, then works once the settings are added', async () => {
     const saved = { ...process.env };
-    Object.assign(process.env, { VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'qrlink-khaki.vercel.app', ADMIN_TOKEN: 'adm' });
+    Object.assign(process.env, { VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'qrlink-khaki.vercel.app', ADMIN_TOKEN: 'adm', REQUIRE_API_KEY: 'false' });
     for (const k of ['DB_HOST', 'DB_NAME', 'DB_USER', 'BASE_URL']) delete process.env[k];
     const handler = require('../index.js');
     const srv = await new Promise((r) => { const s2 = http.createServer(handler); s2.listen(0, '127.0.0.1', () => r(s2)); });

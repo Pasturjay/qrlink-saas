@@ -8,6 +8,13 @@ const { createService } = require('./service');
 const { createAssistant } = require('./ai');
 const { normalizeUrl } = require('./url');
 const indexTemplate = require('./template');
+const plans = require('./saas/plans');
+const pages = require('./saas/pages');
+const { createAuth } = require('./saas/auth');
+const { createBilling, verifySignature } = require('./saas/billing');
+const { createRoutes } = require('./saas/routes');
+const { vcard } = require('./saas/static');
+const { text } = require('./saas/page-content');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -52,6 +59,8 @@ async function createApp(cfg = loadConfig(), deps = {}) {
   const publicOwnerId = await ensurePublicOwner(db, cfg.publicMonthlyLimit);
   const svc = createService({ db, cfg });
   const ai = deps.ai || createAssistant(cfg);
+  const auth = createAuth({ db, cfg });
+  const billing = createBilling({ db, cfg, fetchImpl: deps.fetch });
   const testMode = /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(cfg.baseUrl);
 
   const app = express();
@@ -61,7 +70,17 @@ async function createApp(cfg = loadConfig(), deps = {}) {
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (cfg.baseUrl.startsWith('https://')) res.set('Strict-Transport-Security', 'max-age=31536000');
     next();
+  });
+
+  // ---------- payment notifications (needs the raw body to check the signature) ----------
+  app.post('/webhooks/bachs', express.raw({ type: () => true, limit: '200kb' }), async (req, res) => {
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!verifySignature(raw, req.headers, cfg.bachs.webhookSecret)) return res.status(401).json({ error: 'bad signature' });
+    let event;
+    try { event = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).json({ error: 'bad body' }); }
+    res.json({ received: true, result: await billing.handleEvent(event) }); // errors give a 500, so Bachs retries
   });
 
   // ---------- authentication ----------
@@ -106,7 +125,8 @@ async function createApp(cfg = loadConfig(), deps = {}) {
     if (row.kind === 'publishable' && !originAllowed(req, row)) {
       return next(new AppError(403, 'origin_not_allowed', 'This publishable key cannot be used from this website.', 'Ask the account owner to add your website address to the key.'));
     }
-    req.auth = { kind: row.kind, owner: { id: row.id, name: row.name, plan: row.plan, monthly_limit: row.monthly_limit } };
+    if (row.saas && !(await plans.entitlements(db, row.id)).api) return next(plans.upgrade('API access is not included in your plan.'));
+    req.auth = { kind: row.kind, owner: { id: row.id, name: row.name, plan: row.plan, monthly_limit: row.monthly_limit, saas: row.saas } };
     next();
   }
   const requireSecret = (req, res, next) =>
@@ -123,13 +143,6 @@ async function createApp(cfg = loadConfig(), deps = {}) {
   const aiLimit = rateLimiter({ windowMs: 60_000, max: cfg.rateAiPerMin, keyFn: clientId });
   const adminLimit = rateLimiter({ windowMs: 60_000, max: 20, keyFn: (req) => 'admin:' + req.ip });
 
-  // ---------- customer accounts, payments, admin panel ----------
-  require('./account')(app, { db, svc, cfg, limit: rateLimiter });
-  app.get('/app', (req, res) => {
-    res.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'");
-    res.type('html').send(require('./portal')(esc(cfg.brand)));
-  });
-
   // ---------- API ----------
   app.use('/api', (req, res, next) => {
     const origin = req.get('origin');
@@ -143,7 +156,9 @@ async function createApp(cfg = loadConfig(), deps = {}) {
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
   });
-  app.use(['/api', '/admin'], express.json({ limit: '700kb' }));
+  app.use(['/api', '/admin/owners', '/app-api'], express.json({ limit: '700kb' }));
+  app.use('/app-api', createRoutes({ db, cfg, svc, auth, billing, rateLimiter }));
+  app.use('/app-api', (req, res, next) => next(new AppError(404, 'not_found', 'Not found.', '')));
   app.use('/api', generalLimit);
 
   app.get('/api/me', authenticate, async (req, res) => {
@@ -233,20 +248,13 @@ async function createApp(cfg = loadConfig(), deps = {}) {
   });
 
   // ---------- public QR images ----------
-  const imgCache = new Map();
   app.get('/q/:file', async (req, res) => {
     const m = /^([a-z0-9-]{3,40})\.(png|svg)$/i.exec(req.params.file);
     if (!m) throw new AppError(404, 'not_found', 'Use /q/<name>.png or /q/<name>.svg', '');
     const slug = m[1].toLowerCase();
     const format = m[2].toLowerCase();
     const size = Math.min(2048, Math.max(64, parseInt(req.query.size, 10) || 512));
-    const key = `${slug}.${format}.${size}`;
-    let body = imgCache.get(key);
-    if (!body) {
-      body = await svc.renderForSlug(slug, { format, size });
-      imgCache.set(key, body);
-      if (imgCache.size > 300) imgCache.delete(imgCache.keys().next().value);
-    }
+    const body = await svc.renderForSlug(slug, { format, size });
     res.set('Cache-Control', 'public, max-age=3600');
     res.type(format === 'png' ? 'image/png' : 'image/svg+xml');
     if (req.query.download) res.set('Content-Disposition', `attachment; filename="${slug}-qr.${format}"`);
@@ -257,7 +265,7 @@ async function createApp(cfg = loadConfig(), deps = {}) {
     await db.get('SELECT 1 AS ok'); // proves the database is reachable, not just that the server is up
     res.json({ ok: true, database: 'mariadb', encrypted: await db.encrypted() });
   });
-  app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nDisallow: /api/\nDisallow: /q/\nDisallow: /admin/\n'));
+  app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nDisallow: /dashboard\nDisallow: /api/\nDisallow: /q/\nDisallow: /admin/\n'));
 
   // ---------- web UI + widget ----------
   const csp = (ancestors) =>
@@ -269,12 +277,51 @@ async function createApp(cfg = loadConfig(), deps = {}) {
       .replaceAll('{{REQUIRE_KEY}}', String(cfg.requireApiKey))
       .replaceAll('{{BODY_CLASS}}', embed ? 'embed' : '');
 
-  app.get('/', (req, res) => {
-    if (cfg.requireApiKey) return res.redirect('/app');
-    res.set('Content-Security-Policy', csp("'self'"));
+  const html = (res, body, csp_ = csp("'self'")) => {
+    res.set('Content-Security-Policy', csp_);
     res.set('Cache-Control', 'no-cache');
-    res.type('html').send(renderIndex(false));
+    res.type('html').send(body);
+  };
+  app.get('/', async (req, res) => html(res, pages.landing(cfg.brand, await db.all('SELECT * FROM plans WHERE active = 1 ORDER BY price_ngn_kobo'))));
+  app.get(['/privacy', '/terms'], (req, res) => html(res, pages.legal(cfg.brand, req.path.includes('privacy') ? 'privacy' : 'terms')));
+  app.get(['/login', '/signup', '/reset', '/dashboard', '/admin'], (req, res) => html(res, pages.shell(cfg.brand), csp("'none'")));
+
+  // ---------- QRLink Pages ----------
+  const pageCsp = "default-src 'none'; style-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  const gone = (res, status, title, message) => res.status(status).type('html').send(messagePage(cfg.brand, title, message));
+  async function livePage(req) {
+    const row = await svc.findForRedirect(req.params.slug.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+    return row && row.type === 'page' && row.active && !row.blocked && row.owner_active ? row : null;
+  }
+  const renderPage = async (res, row, sent) =>
+    html(res, pages.publicPage(cfg.brand, row.slug, JSON.parse(row.page_json), { canCollect: Boolean((await plans.entitlements(db, row.owner_id)).leads), sent }), pageCsp);
+
+  app.get('/p/:slug', async (req, res) => {
+    const row = await livePage(req);
+    if (!row) return gone(res, 404, 'Page not found', 'This page does not exist or has been switched off.');
+    await renderPage(res, row, req.query.sent === '1');
   });
+  app.get('/p/:slug/contact.vcf', async (req, res) => {
+    const row = await livePage(req);
+    if (!row) return gone(res, 404, 'Page not found', 'This page does not exist or has been switched off.');
+    const p = JSON.parse(row.page_json);
+    res.set('Content-Disposition', 'attachment; filename="contact.vcf"');
+    res.type('text/vcard').send(vcard({ name: p.title, ...p.contact }));
+  });
+  const leadLimit = rateLimiter({ windowMs: 60_000, max: 5, keyFn: (req) => 'lead:' + req.ip });
+  app.post('/p/:slug/lead', leadLimit, express.urlencoded({ extended: false, limit: '20kb' }), async (req, res) => {
+    const row = await livePage(req);
+    const b = req.body || {};
+    if (!row || !JSON.parse(row.page_json).collectLeads || !(await plans.entitlements(db, row.owner_id)).leads) return gone(res, 404, 'Form closed', 'This form is not accepting replies.');
+    const lead = [text(b.name, 120), text(b.email, 190), text(b.phone, 40), text(b.message, 1000)];
+    if (!lead[0] || !(lead[1] || lead[2]) || b.consent !== 'yes') throw bad('lead_invalid', 'Add your name, an email or phone number, and tick the box.', '');
+    const { n } = await db.get('SELECT COUNT(*) AS n FROM leads WHERE link_id = ? AND created_at > ?', [row.id, Date.now() - 86400000]);
+    if (!b.company_website && n < 500) { // the hidden field is only ever filled in by spam robots
+      await db.run('INSERT INTO leads (link_id, name, email, phone, message, created_at) VALUES (?,?,?,?,?,?)', [row.id, ...lead, Date.now()]);
+    }
+    res.redirect(303, `/p/${row.slug}?sent=1`);
+  });
+
   app.get('/embed', async (req, res) => {
     // Only the sites listed on the publishable key may frame this page.
     let ancestors = cfg.requireApiKey ? "'none'" : '*';
@@ -300,16 +347,21 @@ async function createApp(cfg = loadConfig(), deps = {}) {
     if (!/^[a-z0-9-]{3,40}$/i.test(req.params.slug)) return next();
     const row = await svc.findForRedirect(req.params.slug);
     if (!row) return res.status(404).type('html').send(messagePage(cfg.brand, 'Code not found', 'This QR code or link does not exist. Check the address or ask the business that gave it to you.'));
-    if (!row.active) return res.status(410).type('html').send(messagePage(cfg.brand, 'This code is no longer active', 'The business that created this QR code has switched it off.'));
+    if (!row.active || row.blocked || (row.saas && !row.owner_active)) return res.status(410).type('html').send(messagePage(cfg.brand, 'This code is no longer active', 'This QR code has been switched off.'));
     // Awaited on purpose: serverless hosts may freeze the function the moment the response is sent.
-    if (req.method !== 'HEAD') await svc.recordScan(row, req.get('user-agent'), req.get('referer'));
+    if (req.method !== 'HEAD') {
+      await svc.recordScan(row, req.get('user-agent'), req.get('referer'), {
+        ip: req.ip, country: req.get('x-vercel-ip-country'), city: req.get('x-vercel-ip-city'),
+      });
+    }
     res.set('Cache-Control', 'no-store'); // destinations can be edited at any time
+    if (row.type === 'page') return renderPage(res, row, false);
     res.redirect(302, row.dest_url);
   });
 
   // ---------- errors ----------
   app.use((req, res) => {
-    if (/^\/(api|admin|q)(\/|$)/.test(req.path)) {
+    if (/^\/(api|app-api|webhooks|admin\/owners|q)(\/|$)/.test(req.path)) {
       return res.status(404).json({ error: { code: 'not_found', message: 'Not found.', hint: '' } });
     }
     res.status(404).type('html').send(messagePage(cfg.brand, 'Page not found', 'There is nothing at this address.'));
@@ -324,7 +376,7 @@ async function createApp(cfg = loadConfig(), deps = {}) {
       e = new AppError(500, 'server_error', 'Something went wrong on our side.', 'Please try again in a moment.');
     }
     if (res.headersSent) return;
-    if (/^\/(api|admin|q)(\/|$)/.test(req.path) || req.get('accept') === 'application/json') {
+    if (/^\/(api|app-api|webhooks|admin\/owners|q)(\/|$)/.test(req.path) || req.get('accept') === 'application/json') {
       return res.status(e.status).json({ error: { code: e.code, message: e.message, hint: e.hint } });
     }
     res.status(e.status).type('html').send(messagePage(cfg.brand, 'Something went wrong', e.message));

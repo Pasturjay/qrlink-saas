@@ -7,7 +7,7 @@ const mysql = require('mysql2/promise');
  * The database constraints (UNIQUE slug, UNIQUE owner+destination+label) are the final guarantee
  * against duplicates, no matter how many server instances are running.
  */
-const TABLES = ['owners', 'api_keys', 'links', 'scans'];
+const TABLES = ['owners', 'api_keys', 'links', 'scans', 'plans', 'users', 'user_tokens', 'payments', 'leads', 'audit_logs'];
 
 function setupError(code, message, hint) {
   return Object.assign(new Error(message), { code, hint });
@@ -85,10 +85,12 @@ function connect(cfg) {
       for (const table of TABLES) {
         try {
           await pool.query(`SELECT 1 FROM ${table} LIMIT 0`);
+          if (table === 'links') await pool.query('SELECT type, folder, page_json, blocked FROM links LIMIT 0');
         } catch (err) {
+          if (err.code === 'ER_BAD_FIELD_ERROR') throw setupError('db_tables_missing', 'The database needs upgrade 2.', 'Import sql/002_upgrade.sql with phpMyAdmin, then reload this page.');
           if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
           throw setupError('db_tables_missing', `The table "${table}" does not exist.`,
-            'Import sql/qrlink_tables.sql into your database with phpMyAdmin, then reload this page.');
+            'Import sql/qrlink_tables.sql, then sql/002_upgrade.sql, with phpMyAdmin. Then reload this page.');
         }
       }
     },

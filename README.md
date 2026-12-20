@@ -1,5 +1,17 @@
 # QRLink: QR code and short link generator
 
+## Version 2: website accounts, dashboard, admin and payments
+
+Set up in this order:
+1. phpMyAdmin > Import: `sql/qrlink_tables.sql`, then `sql/002_upgrade.sql` (both are safe to run again).
+2. Add the `DB_` settings, `BASE_URL`, and the Bachs settings (`BACHS_SECRET_KEY`, `BACHS_WEBHOOK_SECRET`) to Vercel. See `.env.example`.
+3. In the Bachs Developer Portal add a webhook destination `https://YOUR-SITE/webhooks/bachs` with events `collection.succeeded` and `collection.failed`; copy its signing secret into `BACHS_WEBHOOK_SECRET`. Test with sandbox keys first.
+4. Sign up on `/signup`, then run `npm run make-admin -- you@example.com` (with the `DB_` settings in `.env`). `/admin` now works.
+
+How payments work: a customer buys one month or one year of a plan; the plan only switches on when a correctly signed Bachs webhook arrives (or an admin approves a payment). Bachs' automatic subscriptions are USD-card only at the time of writing, so plans are renewed manually by the customer. A paid plan keeps working for 7 days after it ends; then creating and editing beyond the Free limit is locked, but printed codes keep redirecting.
+
+Not included yet: email sending (password resets are links an admin sends), custom domains, teams, webhooks for customers, destination reputation checks. Test with real phones, Bachs sandbox and a real payment before launch.
+
 Paste a link, get a **scan-tested** QR code and a short link. Built to run your own business **and** to resell to other small businesses (accounts, API keys, monthly quotas, scan analytics, embeddable widget, REST API).
 
 - Node 22 · Express · MariaDB/MySQL database · nothing to compile · no front-end build step
