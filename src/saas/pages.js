@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const doc = ({ title, description = '', body, cls = '', script = '' }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}
-<meta name="theme-color" content="#06070a"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"><link rel="stylesheet" href="/theme.css"></head>
+<meta name="theme-color" content="#06070a"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/home.css"></head>
 <body class="${cls}">${body}${script}</body></html>`;
 
 const money = (minor, currency) => (currency === 'NGN' ? '₦' : '$') + (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -135,4 +135,4 @@ ${c.company ? `<p class="muted">${esc(c.company)}</p>` : ''}${c.address ? `<p cl
   });
 }
 
-module.exports = { doc, pricing, support, landing, legal, shell, publicPage, esc };
+module.exports = { planCard, doc, pricing, support, landing, legal, shell, publicPage, esc };

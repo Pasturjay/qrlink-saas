@@ -282,7 +282,7 @@ async function createApp(cfg = loadConfig(), deps = {}) {
     res.set('Cache-Control', 'no-cache');
     res.type('html').send(body);
   };
-  app.get('/', async (req, res) => html(res, pages.landing(cfg.brand, await db.all('SELECT * FROM plans WHERE active = 1 ORDER BY price_ngn_kobo'))));
+  app.get('/', async (req, res) => html(res, require('./saas/landing').landing(cfg.brand, await db.all('SELECT * FROM plans WHERE active = 1 ORDER BY price_ngn_kobo'), cfg.baseUrl)));
   app.get(['/privacy', '/terms'], (req, res) => html(res, pages.legal(cfg.brand, req.path.includes('privacy') ? 'privacy' : 'terms')));
   app.get(['/login', '/signup', '/reset', '/dashboard', '/admin'], (req, res) => html(res, pages.shell(cfg.brand), csp("'none'")));
 

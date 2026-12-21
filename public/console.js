@@ -229,6 +229,12 @@
     }
     picker.append(...TYPES.map(([t, name, note]) => h('button', { type: 'button', 'data-type': t, onclick: () => choose(t) }, h('b', {}, name), h('span', {}, note))));
     choose('url');
+    try {
+      const saved = sessionStorage.getItem('qr_url');
+      const input = box.querySelector('[name=url]');
+      if (saved && input) input.value = saved;
+      sessionStorage.removeItem('qr_url');
+    } catch { /* storage blocked */ }
     return [head('Create a QR code'), card(h('h2', {}, 'What should it open?'), picker), box, output];
   };
 

@@ -9,6 +9,7 @@
     if (mine !== n) return;
     $('demoMsg').textContent = res.ok ? (d.notes || []).join(' ') : d.error.message;
     if (!res.ok) return;
+    try { sessionStorage.setItem('qr_url', $('demoText').value); } catch { /* storage blocked */ }
     $('demoImg').src = $('demoPng').href = d.png;
     $('demoSvg').href = 'data:image/svg+xml,' + encodeURIComponent(d.svg);
   }
