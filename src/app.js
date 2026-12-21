@@ -269,7 +269,7 @@ async function createApp(cfg = loadConfig(), deps = {}) {
 
   // ---------- web UI + widget ----------
   const csp = (ancestors) =>
-    ["default-src 'self'", "img-src 'self' data: blob:", "style-src 'self'", "script-src 'self'", "connect-src 'self'",
+    ["default-src 'self'", "img-src 'self' data: blob:", "style-src 'self' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com", "script-src 'self'", "connect-src 'self'",
       "base-uri 'none'", "form-action 'none'", `frame-ancestors ${ancestors}`].join('; ');
   const renderIndex = (embed) =>
     indexTemplate
@@ -287,7 +287,7 @@ async function createApp(cfg = loadConfig(), deps = {}) {
   app.get(['/login', '/signup', '/reset', '/dashboard', '/admin'], (req, res) => html(res, pages.shell(cfg.brand), csp("'none'")));
 
   // ---------- QRLink Pages ----------
-  const pageCsp = "default-src 'none'; style-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  const pageCsp = "default-src 'none'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
   const gone = (res, status, title, message) => res.status(status).type('html').send(messagePage(cfg.brand, title, message));
   async function livePage(req) {
     const row = await svc.findForRedirect(req.params.slug.toLowerCase().replace(/[^a-z0-9-]/g, ''));
@@ -321,6 +321,8 @@ async function createApp(cfg = loadConfig(), deps = {}) {
     }
     res.redirect(303, `/p/${row.slug}?sent=1`);
   });
+
+  require('./saas/events').mount(app, { db, cfg, html, gone, rateLimiter });
 
   app.get('/embed', async (req, res) => {
     // Only the sites listed on the publishable key may frame this page.

@@ -56,6 +56,11 @@ function createRoutes({ db, cfg, svc, auth, billing, rateLimiter }) {
     res.json({ ok: true });
   });
 
+  r.post('/demo', async (req, res) => {
+    const b = req.body || {};
+    res.json(await staticQr(cfg, { type: 'text', fields: { text: String(b.text || '').slice(0, 500) }, fg: b.fg, bg: b.bg }));
+  });
+
   // ---------- signed in ----------
   const user = express.Router();
 
@@ -132,15 +137,21 @@ function createRoutes({ db, cfg, svc, auth, billing, rateLimiter }) {
   });
 
   user.get('/keys', async (req, res) => {
-    res.json({ keys: await db.all('SELECT id, key_prefix, created_at FROM api_keys WHERE owner_id = ? AND revoked = 0 ORDER BY id DESC', [req.owner.id]) });
+    res.json({ keys: await db.all('SELECT id, key_prefix, kind, origins, created_at FROM api_keys WHERE owner_id = ? AND revoked = 0 ORDER BY id DESC', [req.owner.id]) });
   });
   user.post('/keys', async (req, res) => {
     await plans.assertFeature(db, req.owner.id, 'api', 'API access');
     const { n } = await db.get('SELECT COUNT(*) AS n FROM api_keys WHERE owner_id = ? AND revoked = 0', [req.owner.id]);
     if (n >= 5) throw bad('too_many_keys', 'You already have 5 keys.', 'Revoke one first.');
-    const key = generateKey('secret');
-    await db.run("INSERT INTO api_keys (owner_id, key_hash, key_prefix, kind, origins, created_at) VALUES (?,?,?,'secret','',?)",
-      [req.owner.id, sha256(key), key.slice(0, 12), Date.now()]);
+    const kind = (req.body || {}).kind === 'publishable' ? 'publishable' : 'secret';
+    let origins = '';
+    if (kind === 'publishable') {
+      try { origins = String(req.body.origins).split(',').map((o) => new URL(o.trim()).origin).join(','); } catch { throw bad('origins', 'List website addresses such as https://example.com.', ''); }
+      if (!/^https?:/.test(origins) || origins.length > 500) throw bad('origins', 'List website addresses such as https://example.com.', '');
+    }
+    const key = generateKey(kind);
+    await db.run("INSERT INTO api_keys (owner_id, key_hash, key_prefix, kind, origins, created_at) VALUES (?,?,?,?,?,?)",
+      [req.owner.id, sha256(key), key.slice(0, 12), kind, origins, Date.now()]);
     await audit(req.user.id, 'api_key_created', key.slice(0, 12));
     res.status(201).json({ key });
   });
@@ -153,6 +164,8 @@ function createRoutes({ db, cfg, svc, auth, billing, rateLimiter }) {
     res.json({ payments: await db.all('SELECT reference, amount_minor, currency, status, plan_code, billing_interval, created_at FROM payments WHERE owner_id = ? ORDER BY id DESC LIMIT 50', [req.owner.id]) });
   });
   user.post('/checkout', async (req, res) => res.json(await billing.checkout(req.owner, req.user, req.body || {})));
+
+  require('./events').dashboardRoutes(user, { db });
 
   // ---------- administrator ----------
   const admin = express.Router();
@@ -218,7 +231,7 @@ function createRoutes({ db, cfg, svc, auth, billing, rateLimiter }) {
   admin.get('/links', async (req, res) => {
     const like = `%${String(req.query.q || '').slice(0, 80).replace(/[\\%_]/g, '\\$&')}%`;
     res.json({ links: await db.all(
-      `SELECT l.id, l.slug, l.type, l.title, l.dest_url, l.active, l.blocked, l.scan_count, o.name FROM links l JOIN owners o ON o.id = l.owner_id
+      `SELECT l.id, l.slug, l.type, l.title, l.dest_url, l.active, l.blocked, l.scan_count, l.created_at, o.name FROM links l JOIN owners o ON o.id = l.owner_id
        WHERE l.slug LIKE ? OR l.dest_url LIKE ? OR o.name LIKE ? ORDER BY l.id DESC LIMIT 100`, [like, like, like]) });
   });
   admin.patch('/links/:id', async (req, res) => {

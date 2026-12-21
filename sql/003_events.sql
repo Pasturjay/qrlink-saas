@@ -1,0 +1,14 @@
+-- QRLink upgrade 3: events and tickets. Import once, after 002_upgrade.sql. Safe to re-run; deletes nothing.
+SET NAMES utf8mb4;
+CREATE TABLE IF NOT EXISTS events (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, slug CHAR(12) NOT NULL UNIQUE,
+  title VARCHAR(100) NOT NULL, venue VARCHAR(160) NOT NULL, description VARCHAR(2000) NOT NULL DEFAULT '',
+  starts_at BIGINT NOT NULL, tz VARCHAR(60) NOT NULL DEFAULT 'Africa/Lagos', capacity INT UNSIGNED NOT NULL,
+  booked INT UNSIGNED NOT NULL DEFAULT 0, closed TINYINT(1) NOT NULL DEFAULT 0, created_at BIGINT NOT NULL,
+  KEY (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS tickets (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, event_id INT UNSIGNED NOT NULL, code CHAR(24) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL, email VARCHAR(190) NOT NULL, created_at BIGINT NOT NULL, checked_in_at BIGINT NULL,
+  UNIQUE KEY (event_id, email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

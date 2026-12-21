@@ -32,4 +32,7 @@ async function assertFeature(db, ownerId, feature, label) {
   return e;
 }
 
-module.exports = { entitlements, assertRoom, assertFeature, upgrade, GRACE_MS };
+/** [upcoming events, tickets per event] */
+const EVENT_LIMITS = { free: [1, 50], starter: [3, 200], pro: [10, 1000], business: [50, 5000], agency: [500, 10000] };
+
+module.exports = { EVENT_LIMITS, entitlements, assertRoom, assertFeature, upgrade, GRACE_MS };

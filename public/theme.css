@@ -1,0 +1,74 @@
+/* Design ported from the new QRLink interface. Loaded after site.css / app.css. */
+:root,:root:root{--bg:#06070a;--card:#0c0e12;--raise:#12151b;--line:#1e232b;--ink:#e9edf2;--muted:#8b95a3;--accent:#c4ff3d;--accent-ink:#06070a;--soft:#12151b;--accent-soft:#12151b;--side:#0c0e12;--side-ink:#8b95a3;--bad:#ff7b7b;--ok:#c4ff3d;--warn:#fbbf24;--warn-ink:#fbbf24;--warn-bg:#241d0b;--display:"Space Grotesk",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;color-scheme:dark}
+body{font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+::selection{background:#c4ff3d;color:#06070a}
+h1,h2,h3,.brand,.price,.stat b{font-family:var(--display)}
+.card,dialog{border-radius:16px;border-color:var(--line)}
+.btn,button.primary,button.secondary{border-radius:8px;font-size:.9rem}
+.btn{background:var(--raise);border-color:var(--line);color:var(--ink)}
+.btn:not(.ghost):not(.danger):not(.secondary),button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:0 0 24px -8px var(--accent)}
+.btn.ghost{color:var(--ink)}.btn.big{font-size:1rem}
+input,select,textarea{background:#06070a!important;border-radius:8px!important}
+input[type=checkbox]{accent-color:var(--accent)}
+.pill{font-family:var(--mono);font-size:.68rem;text-transform:uppercase;border:1px solid var(--line)}
+th,.field>label,.stack label{font-family:var(--mono);font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+
+/* logo */
+.brand::before,.logo{content:"";width:32px;height:32px;border-radius:8px;background:url(/logo.svg) center/cover}
+
+/* public site */
+body:not(.app):not(.public) .nav{position:sticky;top:0;z-index:5;background:rgba(6,7,10,.8);backdrop-filter:blur(16px)}
+.nav nav a:not(.btn),.foot a{color:var(--muted)}.nav nav a:hover,.foot a:hover{color:var(--ink)}
+.foot{border-top:1px solid var(--line);margin-top:80px;padding-block:32px;font-family:var(--mono);font-size:.75rem;color:var(--muted)}
+.hero{padding:88px 0 24px;background-image:radial-gradient(ellipse at 50% 0,rgba(196,255,61,.13),transparent 65%),linear-gradient(to right,rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:100% 100%,44px 44px,44px 44px}
+.hero h1{line-height:1.02;letter-spacing:-.035em}
+.grad{background:linear-gradient(100deg,#c4ff3d,#3be8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.specs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;list-style:none;padding:0;margin-top:36px;font:.75rem var(--mono);color:var(--muted)}
+.specs li::before{content:"▸ ";color:var(--accent)}
+main:not(.content) section[id]>h2{text-align:left;font-size:clamp(1.9rem,5vw,3rem)}
+section[id]>h2::before{display:block;font:.75rem var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:12px}
+#features>h2::before{content:"Features"}#solutions>h2::before{content:"Use cases"}#how>h2::before{content:"How it works"}#pricing>h2::before{content:"Pricing"}#faq>h2::before{content:"FAQ"}
+#features .grid{gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#features .card{border:0;border-radius:0;padding:24px}#features .card:hover{background:var(--raise)}
+.steps li{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:24px}
+.steps li::before{content:"0" counter(s);font:.9rem var(--mono)}.steps b{font:600 1.5rem var(--display);margin:8px 0}
+.plan.best{border:1px solid var(--accent);background:var(--raise);box-shadow:0 0 60px -30px var(--accent)}
+.price{font-size:2.1rem}
+details.card summary{font-family:var(--display);list-style:none;display:flex;justify-content:space-between;gap:12px}
+details.card summary::after{content:"+";color:var(--accent)}details.card[open] summary::after{content:"−"}
+main section.cta{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:48px 32px;display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:center}
+
+/* dashboard */
+.side{border-right:1px solid var(--line)}
+.side a:hover,.side a[aria-current=page]{background:var(--raise);color:var(--ink)}
+.side a[aria-current=page]{box-shadow:inset 0 0 0 1px var(--line)}
+.side h4{font-family:var(--mono)}
+.stat{font-size:.8rem;color:var(--muted)}.stat b{color:var(--ink)}
+.types button[aria-pressed=true]{box-shadow:0 0 24px -12px var(--accent)}
+.toast{background:var(--raise);color:var(--ink);border:1px solid var(--line)}
+.auth .card{box-shadow:0 30px 120px -50px rgba(196,255,61,.35)}
+
+/* generator / embed */
+body.embed{background:transparent}
+.seg button[aria-selected=true]{background:var(--raise);color:var(--accent)}
+
+@media(max-width:760px){.side{border-right:0;border-bottom:1px solid var(--line)}.hero{padding-top:48px}}
+
+/* live generator, app shell, plans */
+.demo{max-width:420px;margin:36px auto 0;text-align:left}.demo .preview{background:#fff}
+.layout{grid-template-columns:240px minmax(0,1fr)}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto}
+.me{margin-top:auto;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:.85rem}.me b{display:block}.me span{color:var(--accent);font:.7rem var(--mono);text-transform:uppercase}
+.content{max-width:1200px;padding:24px 32px}
+.content .grid .stat b{font-size:2rem}
+.plan.mine{border-color:#3be8ff}
+.menu-btn{display:none}
+@media(max-width:760px){.menu-btn{display:inline-flex;margin:12px 14px 0}.side{display:none}.side.open{display:flex;flex-direction:column;align-items:stretch;position:fixed;inset:0 auto 0 0;width:240px;height:100%}.side.open h4,.side.open .brand{display:block}.content{padding:14px}}
+
+/* ticket, API screen */
+.ticket{border:1px solid var(--line);border-radius:24px;overflow:hidden;background:var(--card);margin-bottom:20px}
+.stub{background:linear-gradient(135deg,#c4ff3d,#c4ff3daa);color:#06070a;padding:20px;text-align:left;border-bottom:2px dashed var(--bg)}
+.stub small{font:700 .65rem var(--mono);letter-spacing:.25em;text-transform:uppercase}.stub h1{margin-top:8px}.stub p{margin:0;font-size:.9rem}
+.ticket .body{padding:20px}.ticket .preview{background:#fff;padding:8px}.preview.used{opacity:.4}
+.tcode{font:.8rem var(--mono);letter-spacing:.12em;color:var(--accent)}
+pre{overflow-x:auto;font:.8rem/1.6 var(--mono);color:#3be8ff}

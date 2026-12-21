@@ -6,9 +6,11 @@ module.exports = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{BRAND}} · QR code and short link generator</title>
   <meta name="description" content="Create scan-tested QR codes and short links in seconds.">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#06070a">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body class="{{BODY_CLASS}}" data-require-key="{{REQUIRE_KEY}}">
   <div class="wrap">

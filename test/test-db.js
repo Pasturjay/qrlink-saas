@@ -14,7 +14,7 @@ const server = {
   password: process.env.TEST_DB_PASSWORD || 'qrlink_test',
 };
 const sqlDir = path.join(__dirname, '..', 'sql');
-const script = ['qrlink_tables.sql', '002_upgrade.sql'].map((f) => fs.readFileSync(path.join(sqlDir, f), 'utf8')).join('\n');
+const script = ['qrlink_tables.sql', '002_upgrade.sql', '003_events.sql'].map((f) => fs.readFileSync(path.join(sqlDir, f), 'utf8')).join('\n');
 const made = [];
 
 async function freshDb({ tables = true } = {}) {

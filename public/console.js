@@ -308,12 +308,15 @@
     const draw = () => grid.replaceChildren(...plans.filter((p) => p.price_ngn_kobo).map((p) => {
       const ngn = currency.value === 'NGN';
       const price = interval.value === 'year' ? (ngn ? p.year_ngn_kobo : p.year_usd_cents) : (ngn ? p.price_ngn_kobo : p.price_usd_cents);
-      return card(h('h3', {}, p.name), h('p', { class: 'price' }, money(price, currency.value)), h('p', { class: 'small muted' }, `${p.max_dynamic_codes} dynamic codes`),
+      const el = card(h('h3', {}, p.name), h('p', { class: 'price' }, money(price, currency.value)), h('p', { class: 'small muted' }, `${p.max_dynamic_codes} dynamic codes`),
         button(me.plan.code === p.code ? 'Renew' : 'Buy', async () => {
           if (me.plan.code !== 'free' && me.plan.code !== p.code && !confirm('Switching plans starts the new plan today. Unused time on your current plan is not carried over. Continue?')) return;
           const r = await api('/checkout', { method: 'POST', body: { plan: p.code, interval: interval.value, currency: currency.value } });
           location.assign(r.url);
         }));
+      el.classList.add('plan');
+      if (me.plan.code === p.code) el.classList.add('mine');
+      return el;
     }));
     interval.addEventListener('change', draw);
     currency.addEventListener('change', draw);
@@ -330,32 +333,101 @@
   screens.developer = async () => {
     const d = await api('/keys');
     const shown = h('div');
-    return [head('Developer API'),
-      me.plan.api ? card(h('p', {}, 'Keys give full access to your codes. Keep them on your server, never in a web page.'),
-        button('Create secret key', async () => {
-          const r = await api('/keys', { method: 'POST' });
-          shown.replaceChildren(h('p', { class: 'notice' }, 'Copy this now. It is shown only once: ', h('code', {}, r.key), ' ', button('Copy', () => copy(r.key), 'tiny')));
-        }), shown)
-        : h('p', { class: 'notice' }, 'API access is on the Business plan and above. ', h('a', { href: '#billing' }, 'Upgrade')),
-      card(h('h2', {}, 'Your keys'), table(['Key starts with', 'Created', ''], d.keys.map((k) => [k.key_prefix + '…', date(k.created_at),
-        button('Revoke', async () => { if (confirm('Revoke this key? Anything using it stops working.')) { await api('/keys/' + k.id, { method: 'DELETE' }); await render(); } }, 'danger tiny')]), 'No keys yet.')),
-      card(h('h2', {}, 'Quick example'), h('div', { class: 'tablewrap' }, h('pre', {}, `curl -X POST ${me.baseUrl}/api/links \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"url":"https://example.com"}'`)))];
+    const origins = h('input', { value: 'https://example.com', 'aria-label': 'Allowed websites' });
+    const create = (kind) => async () => {
+      const r = await api('/keys', { method: 'POST', body: { kind, origins: origins.value } });
+      await render();
+      toast('Key created');
+      document.querySelector('.content').prepend(h('p', { class: 'notice' }, 'Copy this now. It is shown only once: ', h('code', {}, r.key), ' ', button('Copy', () => copy(r.key), 'tiny')));
+    };
+    const B = me.baseUrl;
+    const SNIPPETS = {
+      'REST · curl': `curl -X POST ${B}/api/links \\\n  -H "Authorization: Bearer qrl_sk_..." \\\n  -H "Content-Type: application/json" \\\n  -d '{"type":"whatsapp","phone":"08012345678","message":"Hi, I would like to order"}'`,
+      Widget: `<script src="${B}/embed.js" data-key="qrl_pk_..." data-target="#qr-here"></script>\n<div id="qr-here"></div>`,
+      Errors: `{ "error": { "code": "invalid_url", "message": "...", "hint": "..." } }`,
+    };
+    const pre = h('pre', {}, SNIPPETS['REST · curl']);
+    const ENDPOINTS = [['POST', '/api/links', 'any', 'Create (or return existing) a code'], ['GET', '/api/links', 'secret', 'List your codes'], ['GET', '/api/links/:slug', 'secret', 'One code'], ['PATCH', '/api/links/:slug', 'secret', 'Change url, title or active'], ['DELETE', '/api/links/:slug', 'secret', 'Pause a code'], ['GET', '/api/links/:slug/stats', 'secret', 'Scan statistics'], ['GET', '/api/me', 'any', 'Plan and usage'], ['GET', '/q/:slug.png', 'public', 'The image (also .svg)']];
+    return [head('API & widget'), h('p', { class: 'muted' }, 'Keys, endpoints and the embeddable widget'),
+      card(h('h2', {}, 'Your keys'), h('p', { class: 'small muted' }, 'Secret keys have full access, so keep them on your server. Publishable keys only create codes and only work from the websites you list (separate with commas).'),
+        me.plan.api ? [h('label', {}, 'Allowed websites for a publishable key', origins), h('div', { class: 'row' }, button('New secret key', create('secret')), button('New publishable key', create('publishable'), 'ghost'))]
+          : h('p', { class: 'notice' }, 'API access is on the Business plan and above. ', h('a', { href: '#billing' }, 'Upgrade')),
+        shown, table(['Type', 'Key starts with', 'Websites', 'Created', ''], d.keys.map((k) => [h('span', { class: 'pill' }, k.kind), k.key_prefix + '…', k.origins, date(k.created_at),
+          button('Revoke', async () => { if (confirm('Revoke this key?')) { await api('/keys/' + k.id, { method: 'DELETE' }); await render(); } }, 'danger tiny')]), 'No keys yet.')),
+      card(h('div', { class: 'row' }, Object.keys(SNIPPETS).map((t) => button(t, async () => { pre.textContent = SNIPPETS[t]; }, 'ghost tiny')), button('Copy', () => copy(pre.textContent), 'tiny')), pre),
+      card(h('h2', {}, 'REST endpoints'), h('p', { class: 'small muted' }, `Send Authorization: Bearer <key>. Base URL ${B}.`), table(['Method', 'Path', 'Key', 'What it does'], ENDPOINTS, ''))];
   };
 
-  screens.settings = async () => [head('Settings'),
-    card(h('h3', {}, me.business), h('p', { class: 'muted' }, `${me.user.name} · ${me.user.email}`)),
+  screens.settings = async () => [head('Settings'), h('div', { class: 'two' },
+    card(h('h2', {}, 'Profile'), table(['', ''], [['Business', me.business], ['Name', me.user.name], ['Email', me.user.email], ['Plan', me.plan.name]], '')),
     card(h('h2', {}, 'Change password'), form([field('Current password', 'current', { type: 'password', required: true, autocomplete: 'current-password' }), field('New password (10 characters or more)', 'password', { type: 'password', required: true, minlength: 10, autocomplete: 'new-password' })], 'Change password',
-      async (f) => { await api('/password', { method: 'POST', body: values(f) }); f.reset(); toast('Password changed'); }))];
+      async (f) => { await api('/password', { method: 'POST', body: values(f) }); f.reset(); toast('Password changed'); })))];
+
+  screens.events = async () => {
+    const d = await api('/events');
+    return [head('Events'), d.events.length ? null : card(h('h2', {}, 'Run your first event'), h('ol', {}, ['Create the event below.', 'Copy the booking link and share it.', 'Guests book and get a QR ticket.', 'Open the event at the door and check them in.'].map((x) => h('li', {}, x)))), card(table(['Event', 'Starts', 'Booked', 'Booking page'], d.events.map((e) => [link('#event/' + e.id, e.title, ''), new Date(Number(e.starts_at)).toLocaleString(), `${e.booked}/${e.capacity}`,
+      button('Copy link', () => copy(`${me.baseUrl}/e/${e.slug}`), 'ghost tiny')]), 'No events yet. Create your first one below.')),
+    card(h('h2', {}, 'New event'), form([field('Title', 'title', { required: true }), field('Venue', 'venue', { required: true }), field('Starts', 'start', { type: 'datetime-local', required: true }), field('Capacity', 'capacity', { type: 'number', min: 1, value: '50' }), field('Description', 'description', { tag: 'textarea', rows: 3 })], 'Create event', async (f) => {
+      const v = values(f);
+      await api('/events', { method: 'POST', body: { ...v, startsAt: new Date(v.start).getTime(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+      await render();
+    }))];
+  };
+
+  screens.event = async (id) => {
+    const { event: e, tickets } = await api('/events/' + Number(id));
+    const status = h('p', { class: 'notice', role: 'status' }, 'Scan a ticket or type its code.');
+    const video = h('video', { class: 'preview', playsinline: true, hidden: true });
+    const check = async (code) => { status.textContent = (await api(`/events/${e.id}/checkin`, { method: 'POST', body: { code } })).message; };
+    async function scan() {
+      if (!window.BarcodeDetector) throw new Error('This browser cannot scan here. Use the phone camera to open the ticket, then paste its link.');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = stream; video.hidden = false; await video.play();
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      let last = '';
+      const tick = async () => {
+        if (!video.isConnected) return stream.getTracks().forEach((t) => t.stop());
+        const [hit] = await detector.detect(video).catch(() => []);
+        if (hit && hit.rawValue !== last) { last = hit.rawValue; await check(last).catch((x) => toast(x.message)); }
+        setTimeout(tick, 400);
+      };
+      tick();
+    }
+    return [head(e.title, link('#events', 'Back', 'btn ghost'), button(e.closed ? 'Reopen booking' : 'Close booking', async () => { await api('/events/' + e.id, { method: 'PATCH', body: { closed: !e.closed } }); await render(); }, 'ghost')),
+      card(h('h2', {}, 'Door check-in'), status, video, button('Start camera', scan), form(field('Ticket code or link', 'code', { required: true }), 'Check in', async (f) => { await check(values(f).code); f.reset(); })),
+      card(h('h2', {}, `Attendees (${tickets.length})`), h('p', {}, button('Copy booking link', () => copy(`${me.baseUrl}/e/${e.slug}`), 'ghost tiny'), ' ', button('Download CSV', () => {
+        const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+        const rows = [['Name', 'Email', 'Checked in'], ...tickets.map((t) => [t.name, t.email, t.checked_in_at ? new Date(Number(t.checked_in_at)).toISOString() : ''])];
+        h('a', { href: URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })), download: 'attendees.csv' }).click();
+      }, 'ghost tiny')), table(['Name', 'Email', 'Checked in', 'Ticket'], tickets.map((t) => [t.name, t.email, t.checked_in_at ? new Date(Number(t.checked_in_at)).toLocaleString() : 'Not yet', button('Copy link', () => copy(`${me.baseUrl}/t/${t.code}`), 'ghost tiny')]), 'No bookings yet.')),
+      card(h('h2', {}, 'Edit event'), form([field('Title', 'title', { value: e.title, required: true }), field('Venue', 'venue', { value: e.venue, required: true }),
+        field('Starts', 'start', { type: 'datetime-local', required: true, value: new Date(Number(e.starts_at) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) }),
+        field('Capacity', 'capacity', { type: 'number', min: 1, value: String(e.capacity) }), field('Description', 'description', { tag: 'textarea', rows: 3, value: e.description })], 'Save changes', async (f) => {
+        const v = values(f);
+        await api('/events/' + e.id, { method: 'PUT', body: { ...v, startsAt: new Date(v.start).getTime() } });
+        toast('Saved'); await render();
+      }), button('Delete event and tickets', async () => { if (!confirm('Delete this event and all its tickets?')) return; await api('/events/' + e.id, { method: 'DELETE' }); location.hash = 'events'; }, 'danger tiny'))];
+  };
 
   // ---------- admin ----------
   screens.admin = async () => {
-    const d = await api('/admin/overview');
-    const stat = (label, v) => card(h('div', { class: 'stat' }, label, h('b', {}, String(v))));
-    return [head('Admin overview'),
-      d.paymentsOn ? null : h('p', { class: 'notice' }, 'Payments are off: add BACHS_SECRET_KEY and BACHS_WEBHOOK_SECRET.'),
+    const [d, t] = await Promise.all([api('/admin/overview'), api('/admin/totals')]);
+    const stat = (label, v, hint) => card(h('div', { class: 'stat' }, label, h('b', {}, String(v)), hint || ''));
+    const box = h('div');
+    const q = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search codes' });
+    const load = async () => {
+      const { links } = await api('/admin/links?q=' + encodeURIComponent(q.value));
+      box.replaceChildren(table(['Short link', 'Destination', 'Scans', 'Created', ''], links.slice(0, 50).map((l) => [h('a', { href: '/' + l.slug, target: '_blank', rel: 'noopener' }, l.slug), l.dest_url || l.title, String(l.scan_count), date(Number(l.created_at)),
+        button(l.blocked ? 'Unblock' : 'Block', async () => { await api('/admin/links/' + l.id, { method: 'PATCH', body: { blocked: !l.blocked } }); await load(); }, l.blocked ? 'ghost tiny' : 'danger tiny')]), 'No codes yet.'));
+    };
+    let timer;
+    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => busy(null, load), 300); });
+    await load();
+    return [head('Admin'), h('p', { class: 'muted' }, 'Platform totals and code moderation'),
       d.needsReview ? h('p', { class: 'notice' }, `${d.needsReview} payment(s) need your review. `, h('a', { href: '#admin-payments' }, 'Open')) : null,
-      h('div', { class: 'grid' }, stat('Customers', d.customers), stat('New (30 days)', d.newCustomers), stat('Paying now', d.paying), stat('QR codes', d.codes), stat('Scans (30 days)', d.scans30),
-        stat('Revenue (30 days)', d.revenue30.map((r) => money(Number(r.minor), r.currency)).join(' + ') || '0'))];
+      h('div', { class: 'grid' }, stat('Dynamic codes', t.codes, `${t.paused} paused`), stat('Scans', t.scans, 'All time'), stat('Events', t.events), stat('Tickets issued', t.tickets), stat('Paid plans', t.paid)),
+      card(h('h2', {}, 'Customers and payments'), h('p', { class: 'small muted' }, `${d.customers} customers, ${d.paying} paying. Payments are processed by Bachs${d.paymentsOn ? '' : ' (not switched on yet)'}.`), h('div', { class: 'row' }, link('#admin-accounts', 'Manage customers'), link('#admin-payments', 'View payments', 'btn ghost'))),
+      card(h('h2', {}, 'Code moderation'), h('p', { class: 'small muted' }, 'The 50 newest codes. A blocked code stops redirecting.'), q, box)];
   };
 
   function searchable(title, path, draw) {
@@ -405,14 +477,19 @@
     }))))];
   };
 
+  screens['admin-events'] = async () => {
+    const d = await api('/admin/events');
+    return [head('All events'), card(table(['Event', 'Organiser', 'Starts', 'Booked'], d.events.map((e) => [h('a', { href: '/e/' + e.slug }, e.title), e.name, new Date(Number(e.starts_at)).toLocaleString(), `${e.booked}/${e.capacity}`]), 'No events yet.'))];
+  };
+
   screens['admin-activity'] = async () => {
     const d = await api('/admin/activity');
     return [head('Activity log'), card(table(['When', 'Who', 'Action', 'Detail'], d.activity.map((a) => [new Date(a.created_at).toLocaleString(), a.email || '', a.action, a.detail]), 'Nothing yet.'))];
   };
 
   // ---------- shell and routing ----------
-  const NAV = [['Workspace'], ['overview', 'Overview'], ['codes', 'My QR codes'], ['create', 'Create QR code'], ['bulk', 'Bulk generator'], ['leads', 'Leads'], ['Account'], ['billing', 'Billing'], ['developer', 'Developer API'], ['settings', 'Settings']];
-  const ADMIN_NAV = [['Admin'], ['admin', 'Admin overview'], ['admin-accounts', 'Customers'], ['admin-payments', 'Payments'], ['admin-codes', 'All codes'], ['admin-plans', 'Plans'], ['admin-activity', 'Activity log']];
+  const NAV = [['Workspace'], ['overview', 'Overview'], ['codes', 'My QR codes'], ['create', 'Create QR code'], ['bulk', 'Bulk generator'], ['leads', 'Leads'], ['events', 'Events'], ['Account'], ['billing', 'Billing'], ['developer', 'API & widget'], ['settings', 'Settings']];
+  const ADMIN_NAV = [['Admin'], ['admin', 'Admin overview'], ['admin-accounts', 'Customers'], ['admin-payments', 'Payments'], ['admin-codes', 'All codes'], ['admin-events', 'All events'], ['admin-plans', 'Plans'], ['admin-activity', 'Activity log']];
 
   let renderId = 0;
   async function render() {
@@ -424,10 +501,10 @@
     const nav = [...NAV, ...(me.user.isAdmin ? ADMIN_NAV : [])];
     const side = h('nav', { class: 'side', 'aria-label': 'Main' }, h('a', { class: 'brand', href: '#overview' }, BRAND),
       nav.map(([key, label]) => (label ? h('a', { href: '#' + key, 'aria-current': key === name || (name === 'code' && key === 'codes') ? 'page' : null }, label) : h('h4', {}, key))),
-      h('div', { class: 'foot-note' }, `${me.plan.name} plan`),
+      h('div', { class: 'me' }, h('b', {}, me.user.name), h('span', {}, `${me.plan.name} plan`)),
       button('Sign out', async () => { await api('/logout', { method: 'POST' }); location.assign('/login'); }));
     const content = h('main', { class: 'content' }, h('p', { class: 'muted' }, 'Loading…'));
-    root.replaceChildren(h('div', { class: 'layout' }, side, content));
+    root.replaceChildren(h('button', { class: 'btn menu-btn', type: 'button', onclick: () => side.classList.toggle('open') }, 'Menu'), h('div', { class: 'layout' }, side, content));
     try {
       const nodes = await screens[name](arg);
       if (mine === renderId) content.replaceChildren(...[nodes].flat().filter(Boolean));

@@ -1,4 +1,5 @@
 /** Server-rendered public pages: homepage, legal pages, QRLink Pages and the dashboard shell. */
+const { EVENT_LIMITS } = require('./plans');
 const { priceMinor } = require('./billing');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6,13 +7,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const doc = ({ title, description = '', body, cls = '', script = '' }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}
-<meta name="theme-color" content="#0f766e"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css"></head>
+<meta name="theme-color" content="#06070a"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"><link rel="stylesheet" href="/theme.css"></head>
 <body class="${cls}">${body}${script}</body></html>`;
 
 const money = (minor, currency) => (currency === 'NGN' ? '₦' : '$') + (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 const nav = (brand) => `<header class="nav"><a class="brand" href="/">${esc(brand)}</a>
-<nav><a class="hide-sm" href="/#features">Features</a><a class="hide-sm" href="/#solutions">Solutions</a><a href="/#pricing">Pricing</a>
+<nav><a class="hide-sm" href="/#features">Features</a><a class="hide-sm" href="/#solutions">Solutions</a><a href="/pricing">Pricing</a><a class="hide-sm" href="/support">Support</a>
 <a href="/login">Sign in</a><a class="btn" href="/signup">Get started</a></nav></header>`;
 const footer = (brand) => `<footer class="foot"><span>© ${new Date().getUTCFullYear()} ${esc(brand)}</span>
 <nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/#faq">FAQ</a></nav></footer>`;
@@ -20,7 +21,7 @@ const footer = (brand) => `<footer class="foot"><span>© ${new Date().getUTCFull
 function planCard(p) {
   const yes = [
     `${p.max_dynamic_codes.toLocaleString('en-US')} active dynamic code${p.max_dynamic_codes === 1 ? '' : 's'}`,
-    'Unlimited static codes', 'Colours, logo, PNG and SVG', `${p.analytics_days} days of scan history`,
+    'Unlimited static codes', EVENT_LIMITS[p.code] && `${EVENT_LIMITS[p.code][0]} upcoming event(s), ${EVENT_LIMITS[p.code][1].toLocaleString('en-US')} tickets each, no ticket fees`, 'Colours, logo, PNG and SVG', `${p.analytics_days} days of scan history`,
     p.advanced && 'Country, city and browser analytics, CSV export', p.pages && 'QRLink Pages and digital menus',
     p.bulk && 'Bulk generation', p.leads && 'Lead capture forms', p.api && 'Developer API',
   ].filter(Boolean);
@@ -37,6 +38,7 @@ function landing(brand, plans) {
     ['Scan analytics', 'See when people scan, on which devices and from which countries.'],
     ['Design studio', 'Your colours and logo. Every design is scan-tested before you can download it.'],
     ['QRLink Pages', 'Digital menus, link pages and business cards, without building a website.'],
+    ['Event tickets', 'Free-entry booking pages, QR tickets and door check-in. No per-ticket fee.'],
     ['Bulk generation', 'Paste a list and create codes for every table, room or product.'],
     ['Lead capture', 'Collect names and contacts from a flyer or poster, with consent.'],
   ];
@@ -57,17 +59,28 @@ function landing(brand, plans) {
     title: `${brand}: dynamic QR codes with scan analytics`,
     description: 'Create branded QR codes, change where they point after printing, and track scans.',
     body: `${nav(brand)}<main>
-<section class="hero"><h1>Print once.<br>Change it any time.</h1>
+<section class="hero"><h1>Print once.<br><span class="grad">Change it any time.</span></h1>
 <p>${esc(brand)} makes branded QR codes you can edit after they are printed, and shows you who is scanning.</p>
-<div class="row center"><a class="btn big" href="/signup">Create your first QR code</a><a class="btn ghost big" href="#features">Explore features</a></div></section>
+<div class="row center"><a class="btn big" href="/signup">Create your first QR code</a><a class="btn ghost big" href="#features">Explore features</a></div>
+<ul class="specs"><li>Every design scan-tested</li><li>PNG and SVG</li><li>Edit after printing</li></ul>
+<div class="card demo"><label>Try it: paste a link<input id="demoText" value="https://example.com/menu" maxlength="500"></label>
+<div class="two"><label>Code<input id="demoFg" type="color" value="#000000"></label><label>Background<input id="demoBg" type="color" value="#ffffff"></label></div>
+<img id="demoImg" class="preview" alt="Live QR code preview"><p id="demoMsg" class="small muted" role="status"></p>
+<div class="row center"><a id="demoPng" class="btn" download="qr.png">Download PNG</a><a id="demoSvg" class="btn ghost" download="qr.svg">SVG</a></div></div></section>
 <section id="features"><h2>Everything a printed code should do</h2><div class="grid">${cards(features)}</div></section>
 <section id="solutions"><h2>Made for businesses that print things</h2><div class="grid">${cards(solutions)}</div></section>
 <section id="how"><h2>How it works</h2><ol class="steps"><li><b>Create</b><span>Choose what the code should open.</span></li><li><b>Customise</b><span>Add your colours and logo.</span></li><li><b>Track</b><span>Print it, then watch the scans.</span></li></ol></section>
 <section id="pricing"><h2>Simple pricing</h2><div class="grid plans">${plans.map(planCard).join('')}</div></section>
 <section id="faq"><h2>Questions</h2>${faq.map(([q, a]) => `<details class="card"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
-<section class="hero"><h2>Ready when your printer is</h2><a class="btn big" href="/signup">Start free</a></section></main>${footer(brand)}`,
+<section class="cta"><h2>Ready when your printer is</h2><a class="btn big" href="/signup">Start free</a></section></main>${footer(brand)}`,
+    script: '<script src="/demo.js"></script>',
   });
 }
+
+const sitePage = (brand, title, body) => doc({ title: `${title} · ${brand}`, body: `${nav(brand)}<main>${body}</main>${footer(brand)}` });
+const pricing = (brand, plans) => sitePage(brand, 'Pricing', `<section id="pricing"><h2>Simple pricing</h2><p class="muted">Pay monthly or yearly with Bachs. No automatic renewal.</p><div class="grid plans">${plans.map(planCard).join('')}</div></section>`);
+const SUPPORT = 'fecundintegrated@gmail.com';
+const support = (brand) => sitePage(brand, 'Support', `<section><h1>Support</h1><div class="two"><article class="card"><h3>Email us</h3><p><a href="mailto:${SUPPORT}">${SUPPORT}</a></p><p class="muted">We reply within one business day.</p></article><article class="card"><h3>Payments</h3><p class="muted">Include your Bachs payment reference, found under Billing.</p></article></div></section>`);
 
 function legal(brand, kind) {
   const privacy = [
@@ -122,4 +135,4 @@ ${c.company ? `<p class="muted">${esc(c.company)}</p>` : ''}${c.address ? `<p cl
   });
 }
 
-module.exports = { landing, legal, shell, publicPage, esc };
+module.exports = { doc, pricing, support, landing, legal, shell, publicPage, esc };
